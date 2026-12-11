@@ -10,6 +10,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  ********************************************************************************/
+#include "score/memory/shared/shared_memory_factory.h"
 #include "score/time_daemon/src/common/data_types/ptp_time_info.h"
 #include "score/time_daemon/src/ipc/svt/config.h"
 #include "score/time_daemon/src/ipc/svt/publisher/factory.h"
@@ -22,6 +23,25 @@ namespace score::td
 {
 
 using namespace std::chrono_literals;
+
+TEST(FactoryImplTest, TestReceiverInitFailsWithoutTimeDaemon)
+{
+    // Given no TimeDaemon has created the segment (a previous run may have left one)
+    score::memory::shared::SharedMemoryFactory::RemoveStaleArtefacts(kSvtShmemPath);
+    auto receiver = CreateSvtReceiver();
+
+    // Then the client does not create it: init fails and the client is not available
+    EXPECT_FALSE(receiver->Init());
+    EXPECT_FALSE(receiver->Receive().has_value());
+
+    // When the TimeDaemon side creates the segment, a retried init succeeds
+    auto publisher = CreateSvtPublisher(
+        SvtPublisherConfig{MachineConfig{MachineName{"svt_publisher"}, InitTimeout{20s}}, SvtShmName{kSvtShmemPath}});
+    EXPECT_TRUE(publisher->Init());
+    EXPECT_TRUE(receiver->Init());
+
+    score::memory::shared::SharedMemoryFactory::Remove(kSvtShmemPath);
+}
 
 TEST(FactoryImplTest, TestReadAndWrite)
 {
